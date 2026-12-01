@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -15,10 +15,16 @@ from .status import Event
 log = logging.getLogger(__name__)
 
 GRAPH = "https://graph.microsoft.com/v1.0"
+# Outlook category put on meetings booked at the panel, so only those can be ended/extended there.
+PANEL_CATEGORY = "Raumanzeige"
 
 
 class GraphError(RuntimeError):
     pass
+
+
+def _utc(dt: datetime) -> dict:
+    return {"dateTime": dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "UTC"}
 
 
 class GraphClient:
@@ -51,28 +57,29 @@ class GraphClient:
         self._token_expires = time.time() + int(data.get("expires_in", 3600))
         return self._token
 
+    def _request(self, method: str, url: str, **kwargs) -> requests.Response:
+        headers = {"Authorization": f"Bearer {self._get_token()}", "Prefer": 'outlook.timezone="UTC"'}
+        resp = self.session.request(method, url, headers=headers, timeout=self.timeout, **kwargs)
+        if resp.status_code == 401:
+            self._token = None  # force refresh next time
+        if resp.status_code >= 300:
+            raise GraphError(f"{method} {url.split('?')[0]} failed ({resp.status_code}): {resp.text[:300]}")
+        return resp
+
     def get_events(self, mailbox: str, start: datetime, end: datetime, tz: ZoneInfo) -> list[Event]:
-        """Return all (non-cancelled, non-free) events in [start, end) of the mailbox's calendar."""
+        """All (non-cancelled, non-free) events overlapping [start, end) in the mailbox's calendar."""
         url = f"{GRAPH}/users/{quote(mailbox)}/calendarView"
         params = {
             "startDateTime": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "endDateTime": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "$select": "subject,start,end,organizer,isAllDay,isCancelled,showAs,sensitivity,attendees",
+            "$select": "id,subject,start,end,organizer,isAllDay,isCancelled,showAs,sensitivity,"
+                       "attendees,categories",
             "$orderby": "start/dateTime",
             "$top": "100",
         }
-        headers = {
-            "Authorization": f"Bearer {self._get_token()}",
-            "Prefer": 'outlook.timezone="UTC"',
-        }
         events: list[Event] = []
         while url:
-            resp = self.session.get(url, params=params, headers=headers, timeout=self.timeout)
-            if resp.status_code == 401:
-                self._token = None  # force refresh next time
-            if resp.status_code != 200:
-                raise GraphError(f"calendarView failed ({resp.status_code}): {resp.text[:300]}")
-            data = resp.json()
+            data = self._request("GET", url, params=params).json()
             for item in data.get("value", []):
                 ev = _parse_event(item, tz)
                 if ev:
@@ -80,6 +87,26 @@ class GraphClient:
             url = data.get("@odata.nextLink")
             params = None  # nextLink already contains the query
         return events
+
+    def create_event(self, mailbox: str, subject: str, start: datetime, end: datetime, tz: ZoneInfo) -> Event:
+        body = {
+            "subject": subject,
+            "start": _utc(start),
+            "end": _utc(end),
+            "showAs": "busy",
+            "categories": [PANEL_CATEGORY],
+            "isReminderOn": False,
+            "body": {"contentType": "text", "content": "Gebucht über die Raumanzeige."},
+        }
+        item = self._request("POST", f"{GRAPH}/users/{quote(mailbox)}/events", json=body).json()
+        return _parse_event(item, tz)
+
+    def update_end(self, mailbox: str, event_id: str, end: datetime) -> None:
+        self._request("PATCH", f"{GRAPH}/users/{quote(mailbox)}/events/{quote(event_id)}",
+                      json={"end": _utc(end)})
+
+    def delete_event(self, mailbox: str, event_id: str) -> None:
+        self._request("DELETE", f"{GRAPH}/users/{quote(mailbox)}/events/{quote(event_id)}")
 
 
 def _parse_dt(obj: dict, all_day: bool, tz: ZoneInfo) -> datetime:
@@ -110,4 +137,6 @@ def _parse_event(item: dict, tz: ZoneInfo) -> Event | None:
         is_all_day=all_day,
         is_private=(item.get("sensitivity") or "normal").lower() in ("private", "confidential"),
         attendee_count=len(attendees),
+        id=item.get("id") or "",
+        booked_here=PANEL_CATEGORY in (item.get("categories") or []),
     )

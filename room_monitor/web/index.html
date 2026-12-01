@@ -2,41 +2,108 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Raumbelegung</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="unknown">
-  <header class="top">
-    <div class="room" id="room">Besprechungsraum</div>
+  <!-- Icons (inline SVG sprite, no emoji font needed) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-room" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16M2 21h20M15 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a7 7 0 0 1 4 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z M12 10v5M12 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <!-- ================= Main screen ================= -->
+  <main class="status-pane">
+    <header class="room">
+      <svg class="ico"><use href="#i-room"/></svg>
+      <span id="room">Besprechungsraum</span>
+    </header>
+
+    <section class="state">
+      <div class="pill"><span class="dot"></span><span id="status">Keine Daten</span></div>
+      <h1 id="headline">Keine Daten</h1>
+      <p id="subline" class="subline">Kalender wird geladen …</p>
+
+      <div id="details" class="details" hidden>
+        <div class="row"><svg class="ico"><use href="#i-clock"/></svg><span id="time-range"></span><span id="remaining" class="muted"></span></div>
+        <div class="row" id="organizer-row"><svg class="ico"><use href="#i-user"/></svg><span id="organizer"></span></div>
+        <div class="row" id="attendees-row"><svg class="ico"><use href="#i-users"/></svg><span id="attendees"></span></div>
+        <div class="progress"><div id="progress-bar"></div></div>
+      </div>
+    </section>
+
+    <nav class="actions">
+      <button class="btn primary" id="btn-book" hidden><svg class="ico"><use href="#i-plus"/></svg>Raum buchen</button>
+      <button class="btn primary" id="btn-end" hidden><svg class="ico"><use href="#i-stop"/></svg>Beenden</button>
+      <button class="btn" id="btn-extend" hidden><svg class="ico"><use href="#i-plus"/></svg>15 Min.</button>
+      <button class="btn" id="btn-cal"><svg class="ico"><use href="#i-cal"/></svg>Kalender</button>
+    </nav>
+  </main>
+
+  <aside class="agenda-pane">
     <div class="clock">
       <div id="time">--:--</div>
       <div id="date" class="date"></div>
     </div>
-  </header>
+    <div class="agenda-label">Heute</div>
+    <ul class="agenda" id="agenda"></ul>
+    <div class="conn" id="conn" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="conn-text"></span></div>
+    <div class="updated" id="updated"></div>
+  </aside>
 
-  <main class="hero">
-    <div class="badge" id="status">Keine Daten</div>
-    <h1 id="headline">Kalender wird geladen …</h1>
-    <div id="details" class="details" hidden>
-      <div class="row"><span class="icon">🕒</span><span id="time-range"></span><span id="remaining" class="muted"></span></div>
-      <div class="row" id="organizer-row"><span class="icon">👤</span><span id="organizer"></span></div>
-      <div class="row" id="attendees-row"><span class="icon">👥</span><span id="attendees"></span></div>
-      <div class="progress"><div id="progress-bar"></div></div>
+  <!-- ================= Booking sheet ================= -->
+  <div class="overlay" id="book-overlay" hidden>
+    <div class="sheet">
+      <h2>Raum buchen</h2>
+      <p class="sheet-sub" id="book-sub"></p>
+      <div class="durations" id="durations"></div>
+      <p class="sheet-hint" id="book-hint"></p>
+      <div class="sheet-actions">
+        <button class="btn ghost" data-close>Abbrechen</button>
+        <button class="btn primary go" id="book-confirm" disabled>Jetzt buchen</button>
+      </div>
     </div>
-    <p id="subline" class="subline"></p>
-  </main>
+  </div>
 
-  <section class="agenda" id="agenda" hidden>
-    <div class="next">
-      <div class="label">Nächster Termin</div>
-      <div class="next-title" id="next-title"></div>
-      <div class="next-meta" id="next-meta"></div>
+  <!-- ================= Confirm sheet (end meeting) ================= -->
+  <div class="overlay" id="confirm-overlay" hidden>
+    <div class="sheet small">
+      <h2>Besprechung beenden?</h2>
+      <p class="sheet-sub">Der Raum wird sofort wieder als verfügbar angezeigt.</p>
+      <div class="sheet-actions">
+        <button class="btn ghost" data-close>Abbrechen</button>
+        <button class="btn primary stop" id="confirm-yes">Beenden</button>
+      </div>
     </div>
-    <ul class="later" id="later"></ul>
-  </section>
+  </div>
 
-  <footer class="footer" id="footer"></footer>
+  <!-- ================= Calendar ================= -->
+  <div class="calendar" id="calendar" hidden>
+    <header class="cal-head">
+      <button class="btn ghost" data-close><svg class="ico"><use href="#i-close"/></svg>Schließen</button>
+      <div class="cal-title">
+        <button class="icon-btn" id="cal-prev" aria-label="Vorheriger Tag"><svg class="ico"><use href="#i-left"/></svg></button>
+        <span id="cal-label"></span>
+        <button class="icon-btn" id="cal-next" aria-label="Nächster Tag"><svg class="ico"><use href="#i-right"/></svg></button>
+      </div>
+      <button class="btn ghost" id="cal-today">Heute</button>
+    </header>
+    <div class="cal-body" id="cal-body">
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
 
   <script src="app.js"></script>
 </body>

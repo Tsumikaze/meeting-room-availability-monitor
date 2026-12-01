@@ -56,6 +56,7 @@ while true; do
     "$PROFILE/Default/Preferences" 2>/dev/null || true
   "$BROWSER" \
     --kiosk --noerrdialogs --disable-infobars --no-first-run \
+    --disable-pinch --touch-events=enabled \
     --disable-session-crashed-bubble --disable-translate \
     --disable-features=Translate,TouchpadOverscrollHistoryNavigation \
     --check-for-update-interval=31536000 --overscroll-history-navigation=0 \

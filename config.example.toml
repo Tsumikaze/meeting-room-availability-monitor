@@ -22,6 +22,16 @@ poll_seconds = 60
 # How many days ahead to look for the "next meeting"
 lookahead_days = 7
 
+[booking]
+# Show the "Raum buchen" button on the touch screen.
+# Needs the Graph permission Calendars.ReadWrite (see README). Set to false for read-only.
+enabled = true
+# Title of meetings booked at the panel
+subject = "Spontanbesprechung"
+# Longest booking that can be made at the panel (minutes)
+max_minutes = 240
+
 [server]
+# Keep 127.0.0.1: anyone who can reach this port could book the room.
 host = "127.0.0.1"
 port = 8080

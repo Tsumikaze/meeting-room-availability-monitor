@@ -16,7 +16,7 @@ fi
 
 echo "==> Installing packages"
 sudo apt-get update
-sudo apt-get install -y python3 python3-requests curl fonts-noto-color-emoji wlr-randr x11-xserver-utils
+sudo apt-get install -y python3 python3-requests curl wlr-randr x11-xserver-utils
 sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser
 
 echo "==> Time zone: $TIMEZONE"

@@ -21,6 +21,9 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 8080
     demo: bool = False
+    booking_enabled: bool = True
+    booking_subject: str = "Spontanbesprechung"
+    booking_max_minutes: int = 240
 
 
 def load_config(path: str | os.PathLike) -> Config:
@@ -28,6 +31,7 @@ def load_config(path: str | os.PathLike) -> Config:
     room = data.get("room", {})
     graph = data.get("graph", {})
     server = data.get("server", {})
+    booking = data.get("booking", {})
     demo = bool(data.get("demo", False))
 
     # The client secret may also come from the environment (e.g. systemd EnvironmentFile).
@@ -45,6 +49,9 @@ def load_config(path: str | os.PathLike) -> Config:
         host=server.get("host", "127.0.0.1"),
         port=int(server.get("port", 8080)),
         demo=demo,
+        booking_enabled=bool(booking.get("enabled", True)),
+        booking_subject=booking.get("subject", "Spontanbesprechung"),
+        booking_max_minutes=int(booking.get("max_minutes", 240)),
     )
     if not cfg.demo:
         missing = [k for k in ("mailbox", "tenant_id", "client_id", "client_secret") if not getattr(cfg, k)]

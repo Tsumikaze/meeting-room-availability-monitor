@@ -31,7 +31,10 @@ def test_free_before_meeting():
     s = compute_status([BOARD], at(3, 9, 15), "Raum", TZ)
     assert s["status"] == "free"
     assert s["status_label"] == "Verfügbar"
-    assert s["subline"] == "Frei bis 10:00 (45 Min.)"
+    assert s["subline"] == "Frei bis 10:00"
+    assert s["free_for"] == "45 Min."
+    assert s["free_minutes"] == 45
+    assert s["can_book"] is True
     assert s["next"]["subject"] == "Board Meeting"
     assert s["next"]["starts_in"] == "in 45 Min."
     assert s["next"]["day_label"] == "Heute"
@@ -65,13 +68,13 @@ def test_private_meeting_hides_details():
     assert s["current"]["organizer"] == ""
 
 
-def test_later_today_list():
+def test_today_agenda_list():
     evs = [BOARD,
            Event("A", at(3, 12), at(3, 13)),
            Event("B", at(3, 14), at(3, 15)),
            Event("Tomorrow", at(4, 9), at(4, 10))]
     s = compute_status(evs, at(3, 8), "Raum", TZ)
-    assert [e["subject"] for e in s["later_today"]] == ["A", "B"]
+    assert [e["subject"] for e in s["today"]] == ["Board Meeting", "A", "B"]
 
 
 def test_durations():
@@ -115,3 +118,21 @@ def test_all_day_event():
     s = compute_status([ev], at(3, 16), "Raum", TZ)
     assert s["status"] == "busy"
     assert s["current"]["time_range"] == "Ganztägig"
+
+
+def test_day_view_positions_events():
+    from room_monitor.status import day_view
+    from datetime import date
+    v = day_view([BOARD, Event("Tomorrow", at(4, 9), at(4, 10))], date(2026, 12, 3), at(3, 10, 30), TZ)
+    assert [e["subject"] for e in v["events"]] == ["Board Meeting"]
+    assert v["events"][0]["start_min"] == 600 and v["events"][0]["end_min"] == 660
+    assert v["events"][0]["is_now"] is True
+    assert v["now_min"] == 630
+    assert v["label"] == "Heute, Donnerstag, 3. Dezember"
+
+
+def test_panel_category_marks_booked_here():
+    item = {"subject": "Spontanbesprechung", "categories": ["Raumanzeige"], "id": "abc",
+            "start": {"dateTime": "2026-12-03T09:00:00"}, "end": {"dateTime": "2026-12-03T09:30:00"}}
+    ev = _parse_event(item, TZ)
+    assert ev.booked_here and ev.id == "abc"
