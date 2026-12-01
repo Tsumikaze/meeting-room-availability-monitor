@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raumbelegung</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="unknown">
+  <header class="top">
+    <div class="room" id="room">Besprechungsraum</div>
+    <div class="clock">
+      <div id="time">--:--</div>
+      <div id="date" class="date"></div>
+    </div>
+  </header>
+
+  <main class="hero">
+    <div class="badge" id="status">Keine Daten</div>
+    <h1 id="headline">Kalender wird geladen …</h1>
+    <div id="details" class="details" hidden>
+      <div class="row"><span class="icon">🕒</span><span id="time-range"></span><span id="remaining" class="muted"></span></div>
+      <div class="row" id="organizer-row"><span class="icon">👤</span><span id="organizer"></span></div>
+      <div class="row" id="attendees-row"><span class="icon">👥</span><span id="attendees"></span></div>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+    <p id="subline" class="subline"></p>
+  </main>
+
+  <section class="agenda" id="agenda" hidden>
+    <div class="next">
+      <div class="label">Nächster Termin</div>
+      <div class="next-title" id="next-title"></div>
+      <div class="next-meta" id="next-meta"></div>
+    </div>
+    <ul class="later" id="later"></ul>
+  </section>
+
+  <footer class="footer" id="footer"></footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

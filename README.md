@@ -1,1 +1,142 @@
-# meeting-room-availability-monitor
+# Meeting Room Availability Monitor
+
+Raspberry Pi display for a meeting room with two doors. Each door has a screen that shows
+whether the room is free, using the room's Outlook / Microsoft 365 calendar via the
+Microsoft Graph API.
+
+| Room booked | Room free |
+|---|---|
+| ![Gebucht](docs/screen-gebucht.png) | ![Verfügbar](docs/screen-verfuegbar.png) |
+| **GEBUCHT** in red: meeting title, time, remaining time, organizer, number of attendees, "Belegt bis …" | **VERFÜGBAR** in green: "Frei bis 14:00 (35 Min.)" |
+
+Both states show the room name, a clock with the date, the next meeting and the rest of today's
+agenda. All screen text is in German.
+
+Example: in Outlook you book the room for **"Board Meeting" on 3 December, 10:00–11:00**.
+From 10:00 to 11:00 the screens turn red and show *GEBUCHT · Board Meeting · 10:00 – 11:00 · noch 25 Min.*;
+otherwise they are green with *VERFÜGBAR*.
+
+## How it works
+
+```
+Outlook ──> Room mailbox calendar ──> Microsoft Graph API
+                                           │  (every 60 s, app-only auth)
+                                           ▼
+             Raspberry Pi: python3 -m room_monitor  (http://127.0.0.1:8080)
+                                           │
+                     Chromium kiosk ───────┴──── HDMI 1 ──> screen at door 1
+                     (outputs mirrored)          HDMI 2 ──> screen at door 2
+```
+
+* `room_monitor/graph.py`: reads `/users/{room}/calendarView` (client-credentials flow)
+* `room_monitor/status.py`: decides *Gebucht / Verfügbar* and builds the German texts
+* `room_monitor/server.py`: small local web server and background poller. If Microsoft 365 is
+  unreachable, it keeps showing the last known state and adds a warning at the bottom.
+* `room_monitor/web/`: the full-screen page (scales to any resolution, landscape or portrait)
+* `deploy/`: install script, systemd service, Chromium kiosk launcher
+
+Only Python 3.11+ and `requests` are needed. Both come with Raspberry Pi OS Bookworm.
+
+Notes on what counts as "booked":
+* Cancelled meetings and meetings marked *Frei* are ignored.
+* Back-to-back meetings are merged ("Belegt bis 12:30").
+* Meetings marked *Privat* show as "Privater Termin", without the title or organizer.
+* All-day bookings show as "Ganztägig".
+
+---
+
+## 1. Microsoft 365 setup (one time, needs an admin)
+
+### 1a. Room mailbox
+The room should be a **room mailbox** (Exchange admin center → Resources). People book it by
+adding the room in Outlook ("Raum hinzufügen" / Room Finder) or inviting its e-mail address.
+
+By default Exchange **replaces the meeting title with the organizer's name** in room calendars.
+To show the real meeting title ("Board Meeting"), run this once in Exchange Online PowerShell:
+
+```powershell
+Connect-ExchangeOnline
+Set-CalendarProcessing -Identity "besprechungsraum1@example.com" -DeleteSubject $false -AddOrganizerToSubject $false
+```
+
+This only applies to bookings made after the change.
+
+### 1b. App registration
+1. [Entra admin center](https://entra.microsoft.com) → *Identity → Applications → App registrations → New registration*.
+   Name it e.g. "Raumanzeige", single tenant, no redirect URI.
+2. *API permissions → Add a permission → Microsoft Graph → **Application permissions*** →
+   `Calendars.Read` (or the more restricted `Calendars.ReadBasic.All`) → **Grant admin consent**.
+3. *Certificates & secrets → New client secret*. Copy the **value** (it is shown only once).
+4. Note the **Application (client) ID** and **Directory (tenant) ID** from *Overview*.
+
+### 1c. Limit the app to the room (recommended)
+Without this, an application permission can read **every** mailbox's calendar in the tenant.
+Restrict it to the room mailbox:
+
+```powershell
+# Mail-enabled security group that contains only the room mailbox(es)
+New-DistributionGroup -Name "Raumanzeige-Raeume" -Type Security -Members "besprechungsraum1@example.com"
+New-ApplicationAccessPolicy -AppId <client-id> -PolicyScopeGroupId "Raumanzeige-Raeume" `
+  -AccessRight RestrictAccess -Description "Raumanzeige: nur Raumkalender"
+Test-ApplicationAccessPolicy -AppId <client-id> -Identity "besprechungsraum1@example.com"
+```
+
+(Microsoft is replacing Application Access Policies with *RBAC for Applications*. Either works.)
+
+---
+
+## 2. Raspberry Pi setup
+
+Hardware: Raspberry Pi 4 or 5 (two micro-HDMI outputs), two screens, Raspberry Pi OS **with
+desktop** (Bookworm or newer). Identical screens are easiest for mirroring.
+
+```bash
+git clone https://github.com/Tsumikaze/meeting-room-availability-monitor.git
+cd meeting-room-availability-monitor
+./deploy/install.sh
+nano config.toml          # room name, mailbox, tenant_id, client_id, client_secret
+python3 -m room_monitor --check   # test the connection; prints the current status as JSON
+sudo systemctl restart room-monitor
+sudo reboot
+```
+
+`install.sh` will:
+* install Chromium, the emoji font and `wlr-randr`
+* set the time zone (`Europe/Berlin`; override with `TIMEZONE=... ./deploy/install.sh`)
+* create `config.toml` from `config.example.toml` (git-ignored, `chmod 600`)
+* install and start the `room-monitor` systemd service
+* add a desktop autostart entry that runs `deploy/kiosk.sh`
+* enable desktop auto-login and turn off screen blanking
+
+After a reboot, `kiosk.sh` mirrors both HDMI outputs and opens the page full screen in Chromium.
+To use your own display layout instead, change the autostart entry to `MIRROR=0 .../kiosk.sh`.
+
+### Testing without Microsoft 365
+```bash
+python3 -m room_monitor --demo     # then open http://127.0.0.1:8080
+```
+Demo mode shows a fake "Board Meeting" during the first half of every hour.
+
+### Useful commands
+```bash
+journalctl -u room-monitor -f          # logs
+sudo systemctl restart room-monitor    # after editing config.toml
+curl -s localhost:8080/api/status      # current status as JSON
+```
+
+### Troubleshooting
+| Symptom | Cause |
+|---|---|
+| Grey screen "Keine Daten" | Service can't reach Graph yet: check `python3 -m room_monitor --check` |
+| `401`/`403` from Graph | Admin consent missing, wrong secret, or the access policy doesn't include the room |
+| Title shows the organizer's name | Run `Set-CalendarProcessing` (1a). Only new bookings are affected |
+| Times are off by 1–2 hours | Wrong time zone on the Pi (`timedatectl`) or in `config.toml` |
+| Only one screen shows the page | Check `wlr-randr` output; set both screens to the same resolution |
+| Client secret expired | Secrets expire (max. 24 months): create a new one and update `config.toml` |
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt requests
+python3 -m pytest
+```

@@ -1,0 +1,27 @@
+# Copy to config.toml and fill in.   cp config.example.toml config.toml
+# config.toml is git-ignored because it contains the client secret.
+
+# true = show fake meetings, no Microsoft 365 connection needed (for testing the screens)
+demo = false
+
+[room]
+# Shown at the top of the screen
+name = "Besprechungsraum 1"
+# E-mail address of the room mailbox (the "room" you add when booking in Outlook)
+mailbox = "besprechungsraum1@example.com"
+timezone = "Europe/Berlin"
+
+[graph]
+# Microsoft Entra ID (Azure AD) app registration, see README
+tenant_id = "00000000-0000-0000-0000-000000000000"
+client_id = "00000000-0000-0000-0000-000000000000"
+# Can also be supplied via the GRAPH_CLIENT_SECRET environment variable instead
+client_secret = ""
+# How often the calendar is fetched (seconds)
+poll_seconds = 60
+# How many days ahead to look for the "next meeting"
+lookahead_days = 7
+
+[server]
+host = "127.0.0.1"
+port = 8080
